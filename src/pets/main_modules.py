@@ -1068,6 +1068,7 @@ def main_var2effects(opts):
         for line in f:
             fields = line.rstrip().split("\t")
             idV, var = fields
+            if opts.verbose: print(f"Processing var => {var}")
             transcript, v = var.split(':')
             if opts.nomenclature == 'hgvsc':
                 selected_assembly = 'GRCh38'

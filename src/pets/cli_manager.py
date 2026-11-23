@@ -435,6 +435,8 @@ def var2effects(args=None):
       help="Define which nomenclature is used to describe input variants")
     parser.add_argument("-g", "--genome", dest="genome",
       help="Genome name to use as reference")
+    parser.add_argument("-V", "--verbose", dest="verbose", default= False, action = 'store_true',
+      help="Activate verbose mode.")
     opts = parser.parse_args(args)
 
     main_var2effects(opts)
