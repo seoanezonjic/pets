@@ -16,6 +16,7 @@ import pandas as pd
 from cyvcf2 import VCF, Writer
 import numpy as np
 import pandas as pd
+import warnings
 
 
 class VCFManager:
@@ -270,7 +271,6 @@ class VCFManager:
 
                 # Skip non-variant and symbolic ALT records.
                 alt = variant.ALT[0]
-
                 if (
                     alt == "."
                     or alt == "*"
@@ -278,10 +278,11 @@ class VCFManager:
                     or "[" in alt
                     or "]" in alt
                 ):
-                    raise ValueError(
-                        "Unsupported ALT allele at "
+                    warnings.warn(
+                        "Skipping non-variant or symbolic ALT allele at "
                         f"{variant.CHROM}:{variant.POS}: {alt}"
                     )
+                    continue
 
                 # Extract genotype information.
                 gt_data = variant.genotypes[0]
