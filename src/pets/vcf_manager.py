@@ -291,6 +291,7 @@ class VCFManager:
                     int(allele)
                     for allele in gt_data[:-1]
                 ]
+                gt = tuple(gt) if len(gt) > 1 else gt[0]
 
                 phased = bool(gt_data[-1])
 
@@ -560,11 +561,15 @@ class VCFManager:
         """
         variants = self.get_variants()
 
+        print(f"Applying filter to {len(variants)} variants...")
         self.filtered_variants = [
             variant
             for variant in variants
             if condition(variant)
         ]
+        gt = [variant["GT"] for variant in self.filtered_variants]
+        print(f"Filter resulted in {len(self.filtered_variants)} variants with genotypes: {gt[1:10]}")  # Print genotypes of the first 10 filtered variants
+        print(f"Filter resulted in {len(self.filtered_variants)} variants.")
 
         self.data["summary"] = {}
 
@@ -736,8 +741,9 @@ class VCFManager:
                 )
         )
 
-    def filter_by_vaf(self, min_vaf=None, max_vaf=None):
+    def filter_by_vaf(self, min_vaf=None, max_vaf=None, gt=None):
         """Filter by variant allele fraction (0 to 1)."""
+        print(f"Filtering by VAF: min_vaf={min_vaf}, max_vaf={max_vaf}, gt={gt}")
         return self._apply_filter(
             lambda v:
                 v["VAF"] is not None
@@ -749,6 +755,7 @@ class VCFManager:
                     max_vaf is None
                     or v["VAF"] <= max_vaf
                 )
+                or (gt is None or v["GT"] == gt)
         )
 
     def filter_by_gene(self, genes):

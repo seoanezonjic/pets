@@ -450,7 +450,12 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
                 # elif self.desired_moi == "unknown":
                 #     file_path = os.path.join(raw_results_dir, f, "prediction", "conf_4Model", "integrated", f"{f}_integrated.csv")
 
-                self.variantID2gene_symbol = self.load_variantID2gene_symbol(os.path.join(raw_results_dir, f, "prediction", "conf_4Model", "integrated", f"{f}_integrated.csv"))
+                #self.variantID2gene_symbol = self.load_variantID2gene_symbol(os.path.join(raw_results_dir, f, "prediction", "conf_4Model", "integrated", f"{f}_integrated.csv"))
+                if os.path.exists(os.path.join(raw_results_dir, f, "prediction", "final_matrix_expanded", f"{f}.expanded.csv.gz")):
+                    self.variantID2gene_symbol = self.load_variantID2gene_symbol(os.path.join(raw_results_dir, f, "prediction", "final_matrix_expanded", f"{f}.expanded.csv.gz"))
+                elif os.path.exists(os.path.join(raw_results_dir, f, "prediction", "conf_4Model", "integrated", f"{f}_integrated.csv")):
+                    self.variantID2gene_symbol = self.load_variantID2gene_symbol(os.path.join(raw_results_dir, f, "prediction", "conf_4Model", "integrated", f"{f}_integrated.csv"))
+                    
                 df = pd.read_csv(file_path, sep=",")
                 self.patient2variant_results[f_name] = self.get_result_variant(df)
                 self.patient2variant_results[f_name] = self.deduplicate_results(self.patient2variant_results[f_name], result_type="variant")
@@ -483,7 +488,8 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
         elif self.desired_moi == "AR":
             return self.get_result_variant_ar(df)
 
-    def get_result_variant_ad(self, df):
+    def get_result_variant_ad(self, df, split_col="_"):
+        # For old aimarrvel was "-" but for new aimarrvel is "_"
         processed_data = pd.DataFrame()
         
         null_representations = ['NA', 'nan', 'NaN', 'None', '-', '.']
@@ -498,7 +504,7 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
                 processed_data[col] = df_clean[col].astype(str).replace(['nan', '<NA>'], '')
 
         variant_series = df.iloc[:, 0].astype(str)
-        split_var = variant_series.str.split("-", expand=True)
+        split_var = variant_series.str.split(split_col, expand=True)
         
         chrom = split_var[0].astype(str)
         pos = pd.to_numeric(split_var[1], errors='coerce').fillna(0).astype(int)
@@ -531,7 +537,7 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
         
         return processed_data[fixed_prefix + remaining_cols]
     
-    def get_result_variant_ar(self, df):
+    def get_result_variant_ar(self, df, split_col="_"):
         df_exploded = df.copy()
 
         var_col_name = df_exploded.columns[0]
@@ -559,7 +565,7 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
                 )
 
         variant_series = df_exploded.iloc[:, 0].astype(str)
-        split_var = variant_series.str.split("-", expand=True)
+        split_var = variant_series.str.split(split_col, expand=True)
 
         chrom = split_var[0].astype(str)
         pos = pd.to_numeric(split_var[1], errors="coerce").fillna(0).astype(int)
@@ -612,12 +618,13 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
         return processed_data[fixed_prefix + remaining_cols]
 
     
-    def load_variantID2gene_symbol(self, result_file):
-        df = pd.read_csv(result_file, sep="\t") if result_file.endswith(".txt") or result_file.endswith(".tsv") else pd.read_csv(result_file)
+    def load_variantID2gene_symbol(self, result_file, split_col="_"):
+       # is .gz file, we need to use gzip to read it
+        df = pd.read_csv(result_file, sep=",", compression='gzip') if result_file.endswith(".gz") else pd.read_csv(result_file, sep="\t")
         
         first_col = df.columns[0]
         variant_series = df[first_col].astype(str)
-        split_var = variant_series.str.split("-", expand=True)
+        split_var = variant_series.str.split(split_col, expand=True)
 
         chrom = split_var[0].astype(str)
         pos = pd.to_numeric(split_var[1], errors="coerce").fillna(0).astype(int)
@@ -642,8 +649,10 @@ class AimarrvelPrioritizer(GenomicPrioritizer):
         gene_col = gene_col[0] if gene_col else df.columns[1]
 
         null_representations = ["NA", "nan", "NaN", "None", "-", ".", "<NA>"]
-        df[gene_col] = df[gene_col].astype(str).replace(null_representations, "")
-
+        s = df[gene_col].astype(str).str.strip()
+        is_null = df[gene_col].isna() | s.isin(null_representations)
+        df[gene_col] = s.mask(is_null, df["geneEnsId"])
+        df = df.drop_duplicates(subset=["varId"], keep="first")
         return dict(zip(df["varId"], df[gene_col]))
 
 class LiricalPrioritizer(GenomicPrioritizer):
@@ -833,7 +842,10 @@ class ExomiserPrioritizer(GenomicPrioritizer):
             else:
                 json_results = pd.read_csv(os.path.join(raw_results_dir, f), sep="\t")
                 with open(os.path.join(raw_results_dir, f)) as file:
-                    json_results = json.load(file)
+                    if f.endswith(".json"):
+                        json_results = json.load(file)
+                    elif f.endswith(".jsonl"):
+                        json_results = [json.loads(line) for line in file if line.strip()]
                 self.patient2gene_results[f_name] = self.get_result_gene(json_results)
                 self.patient2gene_results[f_name] = self.deduplicate_results(self.patient2gene_results[f_name], result_type="gene")
                 # Save the processed data
@@ -856,7 +868,10 @@ class ExomiserPrioritizer(GenomicPrioritizer):
             else:
                 print(f"Processing file: {os.path.join(raw_results_dir, f)}")
                 with open(os.path.join(raw_results_dir, f)) as file:
-                    json_results = json.load(file)
+                    if f.endswith(".json"):
+                        json_results = json.load(file)
+                    elif f.endswith(".jsonl"):
+                        json_results = [json.loads(line) for line in file if line.strip()]
                 self.patient2variant_results[f_name] = self.get_result_variant(json_results)
                 self.patient2variant_results[f_name] = self.deduplicate_results(self.patient2variant_results[f_name], result_type="variant")
                 # Save the processed data
@@ -893,6 +908,7 @@ class ExomiserPrioritizer(GenomicPrioritizer):
         for rank, row in enumerate(json_results):
             if not row.get("combinedScore"): continue
             for variants in row["variantEvaluations"]:
+                print(f"Processing variant: {variants['contigName']}:{variants['start']}:{variants['ref']}/{variants['alt']}")
                 varId = f"{variants['contigName']}:{variants['start']}:{variants['ref']}/{variants['alt']}"
                 compatible_modes = set(variants.get("compatibleInheritanceModes", []))
 

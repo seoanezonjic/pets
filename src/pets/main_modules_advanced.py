@@ -63,19 +63,29 @@ def main_vcf_manager(opts):
     vcf_manager.load()
 
     if opts.get("filters"):
-        for key, value in opts["filters"]:
-            if key == "chromosome":
-                vcf_manager.filter_by_chromosome(value)
-            elif key == "quality":
+        for key_values in opts["filters"]:
+            print(f"Applying filter: {key_values}")
+            key = key_values[0]
+            print(f"Filter key: {key}")
+            if len(key_values) == 2:
+                key, value = key_values
+            
+            if len(key_values) == 3:
+                key, min_value, max_value = key_values
+
+            if key == "quality":
                 vcf_manager.filter_by_quality(min_qual=float(value))
             elif key == "depth":
                 vcf_manager.filter_by_depth(min_dp=int(value))
             elif key == "vaf":
-                vcf_manager.filter_by_vaf(min_vaf=float(value))
+                print(f"Filtering by VAF with min_value={min_value}, max_value={max_value}")
+                vcf_manager.filter_by_vaf(min_vaf=float(min_value), max_vaf=float(max_value), gt=(0,1))
             elif key == "genotype":
                 vcf_manager.filter_by_genotype(value)
             elif key == "impact":
                 vcf_manager.filter_by_impact(value)
+            elif key == "gq":
+                vcf_manager.filter_by_genotype_quality(min_gq=float(value))
             else:
                 raise ValueError(f"Unknown filter: {key}")
 
@@ -88,7 +98,6 @@ def main_vcf_manager(opts):
     if opts.get("report"):
         container = {}
         container["vcf_report"] = vcf_manager.build_report_data(window_bp=1_000_000, histogram_bins=30)
-        print(f"Report data container: {container}")
         # Create the report container using the
         # container initialization already used by PETS.
         report = Py_report_html(container, "vcf_reporting", False, False)
